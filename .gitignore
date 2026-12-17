@@ -54,3 +54,6 @@ tests/vectors/.tmp/
 
 # Claude Code session metadata (per-user, never committed)
 .claude/scheduled_tasks.lock
+
+# Added by the OgenticAI factory kit sync (agent-factory)
+.claude/worktrees/
