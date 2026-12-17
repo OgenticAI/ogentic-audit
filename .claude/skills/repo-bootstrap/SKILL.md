@@ -46,6 +46,7 @@ The user said:
 7. **The agent's charter** — only if the target repo is a **new agent**. See §9.
 8. **Smoke test.** Try committing a fake `.env` file. Confirm the pre-commit blocks it. Revert.
 9. **Print the next-step checklist.**
+10. **Register the repo as a kit sync target**, once the bootstrap PR has merged. See §10.
 
 ## §8 — Blessed agent scaffold (new agents only)
 
@@ -179,6 +180,37 @@ If no agent overlapped, replace the overlap list with the line
 `No existing agent was shown as overlapping when this was filed.` A multi-paragraph answer keeps a
 bare `>` on its blank lines.
 
+## §10 — Register the repo as a kit sync target
+
+Kit updates reach only the repos listed in `kit/.claude/registry/repos.yml` in `OgenticAI/agent-factory`,
+and installing the kit does not add the repo there. A repo left out keeps its install-day kit and nothing
+reports it: one went three months on scripts the kit had already fixed. The `.claude/registry/repos.yml`
+this skill leaves in the repo is a different file, the repo's own map for cross-repo work, and
+propagation never reads it.
+
+1. **Wait for the bootstrap PR to merge.** Until then the repo's default branch has no
+   `.claude/_factory-manifest.yml`, so a sync would open a second PR adding the same files.
+2. **Open a PR in `OgenticAI/agent-factory`** on a branch `factory/kit-sync-<repo>`, titled
+   `registry: add <repo> as a kit sync target`. In `kit/.claude/registry/repos.yml`, copy the
+   `agentshub` entry to the end of the `repos:` list and change its values to this repo's. `name` is the GitHub repo name, exactly. Keep
+   `status: active`: push-triggered runs skip `stale` entries. Before pushing, check that the entry parses:
+
+   ```
+   python3 kit/scripts/read-registry-targets.py --input kit/.claude/registry/repos.yml --filter <repo>
+   ```
+
+   It must print the repo. `[]` means the parser did not find it (indentation, a comment on the `name:`
+   line, or an entry outside `repos:`), and propagation would skip it without saying so.
+3. **Once that PR merges, run propagation once for the repo.** The registry is not one of the
+   workflow's trigger paths, so merging the entry syncs nothing by itself:
+
+   ```
+   gh workflow run propagate-factory-kit.yml -R OgenticAI/agent-factory -f target_repos=<repo>
+   ```
+
+   The run opens a sync PR in the repo, or reports it already in sync. From then on every kit change
+   reaches the repo by itself.
+
 ## Output: the next-step checklist
 
 After install, print this for the operator:
@@ -196,15 +228,21 @@ Next steps (in this order):
 2. Open .claude/registry/repos.yml.template, rename to repos.yml,
    and add this repo plus any others it depends on or is depended on by.
 
-3. Run one tiny feature through the factory. Pick something safe:
+3. Once the bootstrap PR has merged, register <repo> for kit updates
+   (repo-bootstrap §10): a PR in OgenticAI/agent-factory adding it to
+   kit/.claude/registry/repos.yml, then, after that merges, one run of
+   gh workflow run propagate-factory-kit.yml -R OgenticAI/agent-factory -f target_repos=<repo>
+   Until then this repo gets no kit updates. Step 2's repos.yml does not count.
+
+4. Run one tiny feature through the factory. Pick something safe:
    - A copy change
    - A new admin button that calls an existing endpoint
    - A new internal metric
    Watch where the chain stumbles. Add the rules you wish CLAUDE.md had.
 
-4. After 3 features, the factory will know this repo.
+5. After 3 features, the factory will know this repo.
 
-5. New agent only: once the bootstrap PR has merged and its registry
+6. New agent only: once the bootstrap PR has merged and its registry
    row exists, file the same eight answers, word for word, at
    /fleet/<agent-id>?tab=charter. Mission Control finds
    docs/decisions/0001-<agent-id>-charter.md and does not overwrite it.
